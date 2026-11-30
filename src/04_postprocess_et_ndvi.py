@@ -69,14 +69,76 @@ def write_geotiff(out_path: Path, arr: np.ndarray, meta: dict, nodata: float = -
     ds = None
 
 
+
 def check_spatial_match(ref_meta: dict, cur_meta: dict, label: str):
-    if (cur_meta["width"], cur_meta["height"]) != (ref_meta["width"], ref_meta["height"]):
-        raise ValueError(f"Dimension mismatch in {label}: {(cur_meta['width'], cur_meta['height'])} vs {(ref_meta['width'], ref_meta['height'])}")
-    for idx, (a, b) in enumerate(zip(ref_meta["transform"], cur_meta["transform"])):
-        if not np.isclose(a, b, atol=1e-5):
-            raise ValueError(f"GeoTransform mismatch at index {idx} in {label}: {b} vs {a}")
-    if ref_meta["projection"] and cur_meta["projection"] and ref_meta["projection"] != cur_meta["projection"]:
-        raise ValueError(f"CRS/Projection mismatch in {label}")
+    """
+    Verify that two rasters share the same dimensions, grid transform,
+    and coordinate reference system (CRS).
+    """
+
+    # 1. Check raster dimensions
+    ref_shape = (ref_meta["width"], ref_meta["height"])
+    cur_shape = (cur_meta["width"], cur_meta["height"])
+
+    if cur_shape != ref_shape:
+        raise ValueError(
+            f"Dimension mismatch in {label}: "
+            f"{cur_shape} vs reference {ref_shape}"
+        )
+
+    # 2. Check all six GeoTransform parameters
+    ref_transform = np.asarray(ref_meta["transform"], dtype=np.float64)
+    cur_transform = np.asarray(cur_meta["transform"], dtype=np.float64)
+
+    if ref_transform.size != 6 or cur_transform.size != 6:
+        raise ValueError(
+            f"Invalid GeoTransform in {label}: "
+            "expected six parameters"
+        )
+
+    if not np.all(np.isfinite(ref_transform)) or not np.all(
+        np.isfinite(cur_transform)
+    ):
+        raise ValueError(f"Non-finite GeoTransform in {label}")
+
+    if not np.allclose(
+        ref_transform,
+        cur_transform,
+        rtol=0.0,
+        atol=1e-6
+    ):
+        raise ValueError(
+            f"GeoTransform mismatch in {label}: "
+            f"{cur_transform.tolist()} vs reference "
+            f"{ref_transform.tolist()}"
+        )
+
+    # 3. Compare CRS semantically rather than as WKT text
+    from osgeo import osr
+
+    ref_wkt = ref_meta.get("projection")
+    cur_wkt = cur_meta.get("projection")
+
+    if not ref_wkt or not cur_wkt:
+        raise ValueError(
+            f"Missing CRS information in reference or raster {label}"
+        )
+
+    ref_srs = osr.SpatialReference()
+    cur_srs = osr.SpatialReference()
+
+    if ref_srs.ImportFromWkt(ref_wkt) != 0:
+        raise ValueError("Could not parse reference CRS")
+
+    if cur_srs.ImportFromWkt(cur_wkt) != 0:
+        raise ValueError(f"Could not parse CRS in {label}")
+
+    if not bool(ref_srs.IsSame(cur_srs)):
+        raise ValueError(
+            f"CRS mismatch in {label}: "
+            "raster coordinate system differs from reference"
+        )
+
 
 
 def spatial_gap_fill(arr: np.ndarray, radius: int = 2) -> np.ndarray:
