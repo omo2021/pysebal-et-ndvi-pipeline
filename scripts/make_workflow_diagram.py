@@ -1,88 +1,155 @@
-import importlib.util
+import os
 import sys
-import unittest
-from datetime import datetime
 from pathlib import Path
 
-import numpy as np
+ENV_BIN = Path(sys.prefix) / "Library" / "bin"
+if os.name == "nt" and ENV_BIN.exists():
+    os.environ["PATH"] = f"{ENV_BIN};{os.environ.get('PATH', '')}"
+    if hasattr(os, "add_dll_directory"):
+        os.add_dll_directory(str(ENV_BIN))
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-
-def load_module(module_name: str, rel_path: str):
-    path = ROOT / rel_path
-    spec = importlib.util.spec_from_file_location(module_name, str(path))
-    mod = importlib.util.module_from_spec(spec)
-    assert spec and spec.loader
-    spec.loader.exec_module(mod)
-    return mod
+import matplotlib.pyplot as plt
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 
-post_mod = load_module("postprocess_04", "src/04_postprocess_et_ndvi.py")
-ndvi_mod = load_module("check_ndvi_01", "src/01_check_ndvi.py")
+def draw_box(ax, x, y, w, h, title, body, fc="#eef4fb", ec="#1f4e78"):
+    box = FancyBboxPatch(
+        (x, y),
+        w,
+        h,
+        boxstyle="round,pad=0.02,rounding_size=0.02",
+        facecolor=fc,
+        edgecolor=ec,
+        linewidth=1.8,
+    )
+    ax.add_patch(box)
+    ax.text(
+        x + w / 2,
+        y + h * 0.72,
+        title,
+        ha="center",
+        va="center",
+        fontsize=10.5,
+        fontweight="bold",
+        color="#111111",
+    )
+    ax.text(
+        x + w / 2,
+        y + h * 0.33,
+        body,
+        ha="center",
+        va="center",
+        fontsize=8.8,
+        color="#222222",
+    )
 
 
-class TestPipelineChecks(unittest.TestCase):
-    def test_spatial_match_passes_identical_meta(self):
-        ref = {
-            "width": 10,
-            "height": 8,
-            "transform": (500000.0, 30.0, 0.0, 4100000.0, 0.0, -30.0),
-            "projection": "EPSG:32638",
-        }
-        cur = dict(ref)
-        post_mod.check_spatial_match(ref, cur, "test_layer")
+def main():
+    out_path = Path("docs/figures/pipeline_workflow.png")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    def test_spatial_match_fails_on_dimension_or_transform_mismatch(self):
-        ref = {
-            "width": 10,
-            "height": 8,
-            "transform": (500000.0, 30.0, 0.0, 4100000.0, 0.0, -30.0),
-            "projection": "EPSG:32638",
-        }
-        bad_dim = dict(ref, width=12)
-        with self.assertRaises(ValueError):
-            post_mod.check_spatial_match(ref, bad_dim, "bad_dim")
+    fig, ax = plt.subplots(figsize=(14.5, 6.2), dpi=300)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
 
-        bad_gt = dict(ref, transform=(500030.0, 30.0, 0.0, 4100000.0, 0.0, -30.0))
-        with self.assertRaises(ValueError):
-            post_mod.check_spatial_match(ref, bad_gt, "bad_gt")
+    ax.text(
+        0.5,
+        0.95,
+        "PySEBAL ET, NDVI, kc & Biomass Pipeline Workflow",
+        ha="center",
+        va="center",
+        fontsize=14,
+        fontweight="bold",
+    )
+    ax.text(
+        0.5,
+        0.895,
+        "Study Area: Miandoab Irrigation Scheme, Lake Urmia Basin | Grid: WGS 84 / UTM Zone 38N (30 m)",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color="#333333",
+    )
 
-    def test_spatial_gap_fill_fills_isolated_nan(self):
-        arr = np.array(
-            [
-                [2.0, 4.0, 6.0],
-                [4.0, np.nan, 8.0],
-                [6.0, 8.0, 10.0],
-            ],
-            dtype=np.float32,
+    draw_box(
+        ax,
+        0.04,
+        0.54,
+        0.25,
+        0.26,
+        "1. Input Datasets",
+        "Landsat 8 L1TP (168034)\nSRTM DEM (30 m)\nGLDAS Noah Meteo\nSoilGrids / Hydraulic Layers",
+        fc="#f3f7fc",
+        ec="#2b5c8f",
+    )
+    draw_box(
+        ax,
+        0.375,
+        0.54,
+        0.25,
+        0.26,
+        "2. Check & Align (01 & 02)",
+        "Band/QA & NDVI check\nWarp & resample to 30 m\nVerify CRS, grid & extent",
+        fc="#edf7f2",
+        ec="#236b4e",
+    )
+    draw_box(
+        ax,
+        0.71,
+        0.54,
+        0.25,
+        0.26,
+        "3. PySEBAL Run (03)",
+        "Build pysebal_run.xlsx\nRun scene-aware PySEBAL\nETact_24, NDVI, kc, Biomass",
+        fc="#fff8eb",
+        ec="#9a6700",
+    )
+    draw_box(
+        ax,
+        0.20,
+        0.14,
+        0.27,
+        0.25,
+        "4. Post-Processing (04)",
+        "Strict spatial match check\nPre/post NoData & gap mask\nAvailable-scene composites",
+        fc="#f4effa",
+        ec="#5b3a82",
+    )
+    draw_box(
+        ax,
+        0.54,
+        0.14,
+        0.28,
+        0.25,
+        "5. Maps & Summary (05)",
+        "300 DPI comparison PNGs\nGrid, scale bar & North arrow\npostprocessing_summary.csv",
+        fc="#eef4fb",
+        ec="#1f4e78",
+    )
+
+    arrows = [
+        ((0.29, 0.67), (0.375, 0.67)),
+        ((0.625, 0.67), (0.71, 0.67)),
+        ((0.835, 0.54), (0.335, 0.39)),
+        ((0.47, 0.265), (0.54, 0.265)),
+    ]
+    for start, end in arrows:
+        ax.add_patch(
+            FancyArrowPatch(
+                start,
+                end,
+                arrowstyle="-|>,head_length=8,head_width=4.5",
+                color="#333333",
+                linewidth=1.6,
+                connectionstyle="arc3,rad=0.0",
+            )
         )
-        filled = post_mod.spatial_gap_fill(arr, radius=1)
-        self.assertTrue(np.isfinite(filled[1, 1]))
-        self.assertAlmostEqual(float(filled[1, 1]), 6.0, places=4)
 
-    def test_temporal_gap_fill_interpolates_with_two_valid_points(self):
-        stack = np.array(
-            [
-                [[2.0]],
-                [[np.nan]],
-                [[6.0]],
-            ],
-            dtype=np.float32,
-        )
-        dates = [datetime(2019, 5, 1), datetime(2019, 5, 11), datetime(2019, 5, 21)]
-        out = post_mod.temporal_gap_fill(stack, dates)
-        self.assertAlmostEqual(float(out[1, 0, 0]), 4.0, places=4)
-
-    def test_compute_ndvi_range_and_zero_denominator(self):
-        red = np.array([[0.1, 0.0]], dtype=np.float32)
-        nir = np.array([[0.5, 0.0]], dtype=np.float32)
-        ndvi = ndvi_mod.compute_ndvi(red, nir)
-        self.assertAlmostEqual(float(ndvi[0, 0]), (0.5 - 0.1) / (0.5 + 0.1), places=4)
-        self.assertTrue(np.isnan(ndvi[0, 1]))
+    fig.savefig(out_path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved workflow diagram: {out_path}")
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    main()
