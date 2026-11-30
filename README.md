@@ -8,8 +8,66 @@ A Python workflow using **PySEBAL**, **Landsat 8**, **SRTM DEM**, **GLDAS Noah**
 The pipeline supports agricultural water and vegetation monitoring across the **Miandoab Irrigation Scheme** in the **Lake Urmia Basin**, covered by Landsat 8 path/row `168034` (`WGS 84 / UTM zone 38N`, 30 m). In the Lake Urmia Basin, irrigation demand, crop growth stages, and surface water availability strongly shape seasonal evapotranspiration and vegetation dynamics. Comparing available scenes from late spring (`2019-05-24`, DOY 144) and mid-summer (`2019-07-27`, DOY 208) highlights shifts between active early-season/irrigated growth and summer crop or moisture variation.
 
 ## 2. Installation & Reproducibility
-1. Create and activate an isolated Conda environment (such as `pysebal_env`) on Windows and install geospatial dependencies via `conda-forge`:
-   ```bat
-   conda create -n pysebal_env python=3.10 -c conda-forge -y
-   conda activate pysebal_env
-   conda install -c conda-forge gdal rasterio numpy pyproj openpyxl pyyaml matplotlib -y
+1. Create and activate an isolated Conda environment (`pysebal_env`) on Windows and install geospatial packages via `conda-forge`:
+   - `conda create -n pysebal_env python=3.10 -c conda-forge -y`
+   - `conda activate pysebal_env`
+   - `conda install -c conda-forge gdal rasterio numpy pyproj openpyxl pyyaml matplotlib -y`
+2. Install remaining Python packages from `requirements.txt` if needed (`pip install -r requirements.txt`).
+3. Configure external PySEBAL and input directories using `config/config.yaml` or environment variables (`PYSEBAL_DIR`, `PYSEBAL_INPUT_DIR`) rather than machine-specific paths (`C:/Users/PC/...`). On Windows, ensure `<env>\Library\bin` precedes external GIS tools (such as QGIS) on `PATH` and DLL search paths.
+
+## 3. Input Data & Sources
+
+| Input Dataset | Role in Pipeline | Spatial / Temporal Details | Source |
+| :--- | :--- | :--- | :--- |
+| **Landsat 8 Collection 2 Level-1 (`L1TP`)** | Surface reflectance, `NDVI`, thermal bands, and PySEBAL energy balance (`ETact_24`, `kc`, `Biomass_production`) | Path/row `168034`, 30 m (`2019-05-24` / DOY 144 & `2019-07-27` / DOY 208) | USGS EarthExplorer / NASA Earthdata |
+| **SRTM Digital Elevation Model (`srtm_30m.tif`)** | Elevation, slope/aspect, and terrain radiation/lapse-rate adjustments | ~30 m resolution, aligned to `WGS 84 / UTM zone 38N` | NASA SRTM / USGS EarthExplorer |
+| **GLDAS Noah Land Surface Model** | Instantaneous and 24-hour air temperature (`Tair`), relative humidity (`Rh`), wind speed (`Wind`), and incoming shortwave radiation (`SWdown`) | 3-hourly / daily meteorological inputs interpolated per scene and warped to 30 m UTM Zone 38N | NASA GES DISC (`GLDAS_NOAH025_3H`) |
+| **Soil Moisture & Hydraulic Rasters** | Saturated (`wcsat`), residual (`wcres`), field capacity (`wcpf2`), and wilting point (`wcpf4.2`) layers for root-zone and biomass modules | Gap-filled and aligned to the reference grid for PySEBAL soil/biomass modules | SoilGrids / derived soil hydraulic rasters |
+
+## 4. Pipeline Workflow & Repository Structure
+![PySEBAL Pipeline Workflow](docs/figures/pipeline_workflow.png)
+
+- `config/config.yaml` — Study area name (`Miandoab Irrigation Scheme, Lake Urmia Basin`), paths, and plotting settings.
+- `src/01_check_ndvi.py` — Reads Red and NIR rasters to verify geospatial properties, apply optional QA masking, compute `NDVI`, and audit output extremes.
+- `src/02_align_inputs.py` — Warps and resamples coarse GLDAS meteorological and soil moisture/hydraulic rasters into `data/processed/aligned/` on the target projected grid (`WGS 84 / UTM zone 38N`).
+- `src/03_prepare_pysebal_run.py` — Generates `data/processed/pysebal_run.xlsx` from `config/config.yaml` and runs PySEBAL (`python src\03_prepare_pysebal_run.py --run`) to produce scene outputs under `data/outputs/` (ignored by Git).
+- `src/04_postprocess_et_ndvi.py` — Checks spatial alignment (`width`, `height`, `GeoTransform`, and projection), reports pre/post `NoData` percentages and filled pixel counts (`*_filled_pixels_count.tif`), applies temporal interpolation (where at least two valid observations exist) and spatial neighborhood gap-filling, and exports available-scene composites and `data/outputs/postprocessed/postprocessing_summary.csv`.
+- `src/05_plot_comparison.py` — Generates 300 DPI comparison figures in `docs/figures/` with coordinate grids, scale bars, North arrows, study area/source subtitles, and interpretation notes.
+
+## 5. Results & Comparison Figures
+Current outputs are derived from the available 2019 scenes (`2019-05-24` and `2019-07-27`). In the latest post-processing run, `raw_nan` was `0.91%` for `ETact_24`, `kc`, and `Biomass_production` (reduced to `0.00%` `post_nan` after spatial gap-filling of `158,948` pixels) and `0.00%` for `NDVI`.
+
+| Variable | Period / Composite | Min | Mean | Max |
+| :--- | :--- | :--- | :--- | :--- |
+| `ETact_24` (`mm/day`) | `2019-05` / `2019-MAM` (available scene) | `0.0000` | `2.4318` | `11.8210` |
+| `ETact_24` (`mm/day`) | `2019-07` / `2019-JJA` (available scene) | `0.0000` | `2.0250` | `12.0659` |
+| `ETact_24` (`mm/day`) | `2019` Mean of available scenes | `0.0000` | `2.2962` | `11.5284` |
+| `NDVI` | `2019-05` / `2019-MAM` (available scene) | `-0.4769` | `0.3256` | `0.8051` |
+| `NDVI` | `2019-07` / `2019-JJA` (available scene) | `-0.6415` | `0.2260` | `0.8537` |
+| `NDVI` | `2019` Mean of available scenes | `-0.4628` | `0.2924` | `0.8099` |
+| `kc` | `2019-05` / `2019-MAM` (available scene) | `0.0000` | `0.3341` | `1.8547` |
+| `kc` | `2019-07` / `2019-JJA` (available scene) | `0.0000` | `0.2827` | `1.7950` |
+| `kc` | `2019` Mean of available scenes | `0.0000` | `0.3170` | `1.7767` |
+| `Biomass_production` (`kg/ha/day`) | `2019-05` / `2019-MAM` (available scene) | `-1.0296` | `52.1406` | `193.9844` |
+| `Biomass_production` (`kg/ha/day`) | `2019-07` / `2019-JJA` (available scene) | `-1.0715` | `33.0789` | `227.9762` |
+| `Biomass_production` (`kg/ha/day`) | `2019` Mean of available scenes | `-0.9402` | `45.7867` | `196.8079` |
+
+![NDVI Comparison (2019)](docs/figures/ndvi_may_vs_jul_2019.png)
+![Crop Coefficient kc Comparison (2019)](docs/figures/kc_may_vs_jul_2019.png)
+![Daily Biomass Production Comparison (2019)](docs/figures/biomass_production_may_vs_jul_2019.png)
+
+## 6. Limitations & Next Steps
+- **Sparse temporal coverage:** Only two dates (`2019-05-24` and `2019-07-27`) are currently processed; `MAM` and `JJA` entries reflect available scenes rather than full-season totals, and multi-day/annual water accumulation requires denser time series and formal temporal integration.
+- **Gap-filling & boundary pixels:** Neighborhood gap-filling smooths local gaps and can affect field edges or non-cropland/water pixels; slightly negative `Biomass_production` values (around `-1.07 kg/ha/day`) and high `ETact_24` / `kc` extremes should be masked against agricultural/valid-pixel masks before agronomic interpretation.
+- **Planned validation:** Add more Landsat scenes across the growing season, compare outputs against independent products such as FAO WaPOR, and expand automated unit tests in `tests/test_pipeline_checks.py`.
+
+## 7. Author & Citation
+- **Author:** Omar Mohamed ([@omo2021](https://github.com/omo2021))
+- **License:** MIT (see [`LICENSE`](LICENSE))
+
+Citation (BibTeX):
+- Title: PySEBAL Evapotranspiration and NDVI Pipeline
+- Author: Mohamed, Omar
+- Year: 2026
+- Version: 1.0.0
+- URL: https://github.com/omo2021/pysebal-et-ndvi-pipeline
