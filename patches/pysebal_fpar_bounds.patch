@@ -1,0 +1,6 @@
+diff --git a/SEBAL/pysebal_py3.py b/SEBAL/pysebal_py3.py
+index b4776ff..b5e54a6 100644
+--- a/SEBAL/pysebal_py3.py
++++ b/SEBAL/pysebal_py3.py
+@@ -3147,0 +3148 @@ def Calc_vegt_para(NDVI,SAVI,water_mask_temp,shape_lsc):
++    FPAR = np.clip(FPAR, 0.0, 1.0)
