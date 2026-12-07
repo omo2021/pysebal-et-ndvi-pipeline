@@ -1,6 +1,11 @@
 # PySEBAL ET & NDVI Pipeline
 
-A Python workflow using **PySEBAL**, **Landsat 8**, **SRTM DEM**, **GLDAS Noah** meteorology, and **SoilGrids** / soil hydraulic rasters to compute **Actual Evapotranspiration (`ETact_24`)**, **NDVI**, **Crop Coefficient (`kc`)**, and **Daily Biomass Production** (`Biomass_production`), with spatial alignment, gap diagnostics, and multi-scene comparison outputs.
+A reproducible Python workflow for computing **Actual Evapotranspiration (`ETact_24`)**, **NDVI**, **Crop Coefficient (`kc`)**, and **Daily Biomass Production** (`Biomass_production`) using **PySEBAL**, **Landsat 8**, **SRTM DEM**, **GLDAS Noah**, and **SoilGrids** / soil hydraulic rasters over the **Miandoab Irrigation Scheme** (Lake Urmia Basin).
+
+- **Scene-aware inputs:** Aligns Landsat 8 (`168034`), SRTM DEM, scene-interpolated GLDAS meteorology, and SoilGrids/hydraulic layers (`wcsat`, `wcres`, `wcpf2`, `wcpf4.2`) onto a 30 m `WGS 84 / UTM zone 38N` grid.
+- **Scientifically grounded composites:** Summarizes available scenes (`2019-05-24` / DOY 144 and `2019-07-27` / DOY 208) and multi-scene means without multiplying sparse dates by 365.
+- **Spatial & `NoData` auditing:** Enforces strict grid metadata matching and tracks pre/post `NoData` percentages and filled-pixel counts (`*_filled_pixels_count.tif`).
+- **300 DPI diagnostic maps:** Generates comparison figures with coordinate grids, scale bars, North arrows, study area/source subtitles, and interpretation notes.
 
 ![Actual ET Comparison (2019)](docs/figures/etact_24_may_vs_jul_2019.png)
 
@@ -14,6 +19,9 @@ The pipeline supports agricultural water and vegetation monitoring across the **
    - `conda install -c conda-forge gdal rasterio numpy pyproj openpyxl pyyaml matplotlib -y`
 2. Install remaining Python packages from `requirements.txt` if needed (`pip install -r requirements.txt`).
 3. Configure external PySEBAL and input directories using `config/config.yaml` or environment variables (`PYSEBAL_DIR`, `PYSEBAL_INPUT_DIR`) rather than machine-specific paths (`C:/Users/PC/...`). On Windows, ensure `<env>\Library\bin` precedes external GIS tools (such as QGIS) on `PATH` and DLL search paths.
+4. Generate the workflow diagram and run the unit tests:
+   - `python scripts/make_workflow_diagram.py`
+   - `python -m unittest discover -s tests -v`
 
 ## 3. Input Data & Sources
 
@@ -33,6 +41,8 @@ The pipeline supports agricultural water and vegetation monitoring across the **
 - `src/03_prepare_pysebal_run.py` — Generates `data/processed/pysebal_run.xlsx` from `config/config.yaml` and runs PySEBAL (`python src\03_prepare_pysebal_run.py --run`) to produce scene outputs under `data/outputs/` (ignored by Git).
 - `src/04_postprocess_et_ndvi.py` — Checks spatial alignment (`width`, `height`, `GeoTransform`, and projection), reports pre/post `NoData` percentages and filled pixel counts (`*_filled_pixels_count.tif`), applies temporal interpolation (where at least two valid observations exist) and spatial neighborhood gap-filling, and exports available-scene composites and `data/outputs/postprocessed/postprocessing_summary.csv`.
 - `src/05_plot_comparison.py` — Generates 300 DPI comparison figures in `docs/figures/` with coordinate grids, scale bars, North arrows, study area/source subtitles, and interpretation notes.
+- `scripts/make_workflow_diagram.py` — Generates `docs/figures/pipeline_workflow.png`.
+- `tests/test_pipeline_checks.py` — Unit tests covering spatial metadata checks, spatial/temporal gap-filling, and NDVI calculation.
 
 ## 5. Results & Comparison Figures
 Current outputs are derived from the available 2019 scenes (`2019-05-24` and `2019-07-27`). In the latest post-processing run, `raw_nan` was `0.91%` for `ETact_24`, `kc`, and `Biomass_production` (reduced to `0.00%` `post_nan` after spatial gap-filling of `158,948` pixels) and `0.00%` for `NDVI`.
@@ -65,9 +75,11 @@ Current outputs are derived from the available 2019 scenes (`2019-05-24` and `20
 - **Author:** Omar Mohamed ([@omo2021](https://github.com/omo2021))
 - **License:** MIT (see [`LICENSE`](LICENSE))
 
-Citation (BibTeX):
-- Title: PySEBAL Evapotranspiration and NDVI Pipeline
-- Author: Mohamed, Omar
-- Year: 2026
-- Version: 1.0.0
-- URL: https://github.com/omo2021/pysebal-et-ndvi-pipeline
+```bibtex
+@software{mohamed_2026_pysebal_et_ndvi_pipeline,
+  author  = {Mohamed, Omar},
+  title   = {PySEBAL Evapotranspiration and NDVI Pipeline},
+  year    = {2026},
+  version = {1.0.0},
+  url     = {https://github.com/omo2021/pysebal-et-ndvi-pipeline}
+}
