@@ -1,14 +1,38 @@
-# PySEBAL ET & NDVI Pipeline
+<h1 align="center">PySEBAL ET &amp; NDVI Pipeline</h1>
 
-A reproducible Python workflow for computing **Actual Evapotranspiration (`ETact_24`)**, **NDVI**, **Crop Coefficient (`kc`)**, and **Daily Biomass Production** (`Biomass_production`) using **PySEBAL**, **Landsat 8**, **SRTM DEM**, **GLDAS Noah**, and **SoilGrids** / soil hydraulic rasters over the **Miandoab Irrigation Scheme** (Lake Urmia Basin).
+<p align="center">
+  <b>A reproducible Python workflow for mapping actual evapotranspiration, NDVI, crop coefficient and biomass with PySEBAL and Landsat 8, cross-compared with FAO WaPOR v3.</b><br>
+  Developed for the Miandoab Irrigation Scheme (Lake Urmia Basin). Every step is a numbered script, and all parameters live in <code>config/config.yaml</code>.
+</p>
+
+<p align="center">
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Landsat-8%20L1TP-informational" alt="Landsat 8 L1TP">
+  <img src="https://img.shields.io/badge/compared%20with-WaPOR%20v3-1B8A8F" alt="Compared with WaPOR v3">
+  <a href="https://github.com/omo2021/pysebal-et-ndvi-pipeline/commits/main"><img src="https://img.shields.io/github/last-commit/omo2021/pysebal-et-ndvi-pipeline" alt="Last commit"></a>
+</p>
+
+<p align="center">
+  <a href="#2-installation--reproducibility"><img src="https://img.shields.io/badge/GET-STARTED-2E7D5B?style=for-the-badge" alt="Get started"></a>
+  <a href="#4-pipeline-workflow--repository-structure"><img src="https://img.shields.io/badge/VIEW-WORKFLOW-2F5D8C?style=for-the-badge" alt="View workflow"></a>
+  <a href="#5-results--comparison-figures"><img src="https://img.shields.io/badge/SEE-RESULTS-B07A12?style=for-the-badge" alt="See results"></a>
+</p>
+
+<p align="center">
+  <a href="#6-cross-comparison-with-wapor-v3"><img src="https://img.shields.io/badge/WAPOR-COMPARISON-1B8A8F?style=for-the-badge" alt="WaPOR comparison"></a>
+  <a href="#8-author--citation"><img src="https://img.shields.io/badge/HOW_TO-CITE-6B4C9A?style=for-the-badge" alt="How to cite"></a>
+</p>
+
+<p align="center">
+  <img src="docs/figures/etact_24_may_vs_jul_2019.png" alt="Actual ET Comparison (2019)" width="90%">
+</p>
 
 - **Scene-aware inputs:** Aligns Landsat 8 (`168034`), SRTM DEM, scene-interpolated GLDAS meteorology, and SoilGrids/hydraulic layers (`wcsat`, `wcres`, `wcpf2`, `wcpf4.2`) onto a 30 m `WGS 84 / UTM zone 38N` grid.
 - **Scientifically grounded composites:** Summarizes available scenes (`2019-05-24` / DOY 144 and `2019-07-27` / DOY 208) and multi-scene means without multiplying sparse dates by 365.
 - **Spatial & `NoData` auditing:** Enforces strict grid metadata matching and tracks pre/post `NoData` percentages and filled-pixel counts (`*_filled_pixels_count.tif`).
 - **300 DPI diagnostic maps:** Generates comparison figures with coordinate grids, scale bars, North arrows, study area/source subtitles, and interpretation notes.
 - **Cross-comparison with WaPOR v3:** Compares PySEBAL `ETact_24` with the FAO WaPOR v3 L1 AETI product on the WaPOR grid (Section 6).
-
-![Actual ET Comparison (2019)](docs/figures/etact_24_may_vs_jul_2019.png)
 
 ## 1. Project Overview & Study Area
 
