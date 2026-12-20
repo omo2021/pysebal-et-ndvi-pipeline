@@ -119,4 +119,76 @@ PySEBAL `ETact_24` (30 m, raw output without gap-filling) was averaged onto the 
 | 2019-05-24 | 61,115 | all | 2.67 | 2.43 | −0.24 | −9 | 1.73 | 0.49 | 0.24 |
 | 2019-05-24 | 58,979 | land | 2.59 | 2.28 | −0.31 | −12 | 1.68 | 0.42 | 0.17 |
 | 2019-05-24 | 26,965 | cropland | 3.29 | 2.36 | −0.92 | −28 | 1.44 | 0.71 | 0.51 |
-| 2019-07-27 | 60,782 | all |
+| 2019-07-27 | 60,782 | all | 2.17 | 2.03 | −0.14 | −6 | 1.31 | 0.80 | 0.65 |
+| 2019-07-27 | 58,643 | land | 2.02 | 1.89 | −0.14 | −7 | 1.27 | 0.77 | 0.60 |
+| 2019-07-27 | 26,964 | cropland | 2.48 | 2.14 | −0.34 | −14 | 1.33 | 0.80 | 0.64 |
+
+Units are mm/day. Bias = PySEBAL − WaPOR; Bias (%) = Bias / WaPOR mean. Exact values are in `data/outputs/validation/wapor_metrics.csv`.
+
+![PySEBAL vs WaPOR, 24 May 2019, all cells](docs/figures/validation_wapor_2019-05-24.png)
+![PySEBAL vs WaPOR, 24 May 2019, cropland cells](docs/figures/validation_wapor_2019-05-24_cropland.png)
+![PySEBAL vs WaPOR, 27 Jul 2019, all cells](docs/figures/validation_wapor_2019-07-27.png)
+![PySEBAL vs WaPOR, 27 Jul 2019, cropland cells](docs/figures/validation_wapor_2019-07-27_cropland.png)
+![Land-cover masks on the WaPOR grid](docs/figures/validation_wapor_masks.png)
+
+**Reproduce:**
+
+```bash
+python scripts/download_wapor.py
+python scripts/download_wapor.py --product L1-RET-D --key wapor_ret
+python scripts/download_worldcover.py
+python src/06_validate_wapor.py
+python src/07_diagnose_wapor.py
+```
+
+**Findings:**
+
+- Over all valid cells PySEBAL is about 6–9 % below WaPOR on average.
+- Restricting the comparison to cropland raises the correlation in May (r = 0.49 to 0.71; R² = 0.24 to 0.51) but increases the underestimation (about −28 % in May and −14 % in July). Because cropland cells have a larger negative bias than all cells, the remaining cells must have a positive bias, so errors of opposite sign partly cancel in the all-cell statistics.
+- Excluding open-water cells alone slightly lowers R² (May 0.24 to 0.17; July 0.65 to 0.60), probably because water cells show high ET in both products.
+- July agreement is similar for all three selections (r ≈ 0.8).
+
+**Caveats:** WaPOR is itself a modelled product (ETLook), not ground truth, so the comparison does not show which product is closer to the actual ET. A dekadal average is compared with a single-day snapshot. Only two scenes are available, and neighbouring cells are spatially autocorrelated, so the statistics are indicative. WorldCover 2021 is applied to 2019 scenes, and land cover (including the Lake Urmia shoreline) may have changed between the two years. The thresholds (5 % water, 50 % cropland) are analyst choices, and the sensitivity of the results to them has not yet been tested.
+
+### 6.1 Where does the cropland gap come from? (`ETa = kc × ETref`)
+
+Both products can be written as `ETa = kc × ETref`, so the gap between them splits into a reference-ET part (weather) and a `kc` part (surface energy balance). `src/07_diagnose_wapor.py` does this for the WaPOR cells and PySEBAL's own `ETref_24`; WaPOR's `kc` is its AETI divided by its reference ET (L1 RET).
+
+| Scene | Cells | ETa W / P | Ref. ET W / P | kc W / P | ETa diff | Ref. ET diff | kc diff |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2019-05-24 | cropland | 3.29 / 2.36 | 5.65 / 7.55 | 0.58 / 0.31 | −37 % | +33 % | −53 % |
+| 2019-05-24 | all | 2.67 / 2.43 | 5.65 / 7.42 | 0.47 / 0.33 | −15 % | +31 % | −35 % |
+| 2019-07-27 | cropland | 2.48 / 2.14 | 7.61 / 7.20 | 0.33 / 0.30 | −16 % | −6 % | −11 % |
+| 2019-07-27 | all | 2.17 / 2.03 | 7.63 / 7.14 | 0.29 / 0.28 | −6 % | −7 % | +1 % |
+
+W = WaPOR, P = PySEBAL; ETa and reference ET in mm/day. Differences are geometric-mean differences (PySEBAL vs WaPOR) and multiply to the `ETa` difference.
+
+![ETa = kc x ETref diagnostics, 24 May 2019](docs/figures/diagnostics_wapor_2019-05-24.png)
+![ETa = kc x ETref diagnostics, 27 Jul 2019](docs/figures/diagnostics_wapor_2019-07-27.png)
+
+- **May:** the cropland shortfall appears on the `kc` side (−53 %). PySEBAL's reference ET is about 31–33 % above WaPOR's, which partly offsets it. The negative bias occurs in all four WaPOR `ETa` quartiles (−0.5 to −1.2 mm/day).
+- **July:** the cropland gap (−16 %) is about −6 % from reference ET and −11 % from `kc`.
+- **Reference ET:** PySEBAL's `ETref_24` shows no rise from May (7.4 mm/day, all cells) to July (7.1 mm/day), whereas WaPOR's does (5.7 to 7.6 mm/day), so the meteorological inputs of the May scene need checking.
+
+**Caveats:** WaPOR reference ET is very coarse (5 × 4 cells of ~0.31° over the study area) and is resampled bilinearly, so only domain-scale differences are meaningful. WaPOR values are 10-day means whereas PySEBAL values are for a single day, and the two use different weather inputs. Differences are geometric means and are not directly comparable with the ratios of means in the table above. Binning by WaPOR `ETa` quartiles mechanically produces opposite-signed bias at the extremes even for noisy unbiased data, so the quartile breakdown (in `data/outputs/validation/wapor_diagnostics_quartiles.csv`) should be read with care.
+
+## 7. Limitations & Next Steps
+
+- **Sparse temporal coverage:** Only two dates (`2019-05-24` and `2019-07-27`) are currently processed; `MAM` and `JJA` entries reflect available scenes rather than full-season totals, and multi-day/annual water accumulation requires denser time series and formal temporal integration.
+- **Gap-filling & boundary pixels:** Neighborhood gap-filling smooths local gaps and can affect field edges or non-cropland/water pixels; slightly negative `Biomass_production` values (around `-1.07 kg/ha/day`) and high `ETact_24` / `kc` extremes should be masked against agricultural/valid-pixel masks before agronomic interpretation. The WaPOR comparison already uses raw (unfilled) outputs and land-cover masks.
+- **Validation scope:** The WaPOR cross-comparison (Sections 6 and 6.1) covers only two scenes, uses 2021 land cover for 2019 scenes, has not yet tested sensitivity to the mask thresholds, and WaPOR is itself modelled. Over cropland PySEBAL is lower than WaPOR (about −28 % in May and −14 % in July, ratio of means). The diagnostics point mainly to the surface (`kc`) side, and the May reference ET looks inconsistent with the seasonal cycle. Next steps are checking the meteorological inputs (for example the height assumed for wind speed and the GLDAS forcing for 24 May) and the hot/cold anchor pixels, then adding scenes across the growing season.
+
+## 8. Author & Citation
+
+- **Author:** Omar Mohamed ([@omo2021](https://github.com/omo2021))
+- **License:** MIT (see [`LICENSE`](LICENSE))
+
+```bibtex
+@software{mohamed_2026_pysebal_et_ndvi_pipeline,
+  author  = {Mohamed, Omar},
+  title   = {PySEBAL Evapotranspiration and NDVI Pipeline},
+  year    = {2026},
+  version = {1.0.0},
+  url     = {https://github.com/omo2021/pysebal-et-ndvi-pipeline}
+}
+```
