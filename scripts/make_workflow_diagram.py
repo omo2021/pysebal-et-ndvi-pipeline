@@ -56,12 +56,12 @@ STEPS = [
          lines=["300 DPI comparison figures",
                 "Grid, scale bar, North arrow",
                 "ET, NDVI, kc and biomass maps"]),
-    dict(num="6", title="WaPOR comparison (06)", col=0, row=1,
+    dict(num="6", title="WaPOR comparison (6,7)", col=0, row=1,
          edge="#1B8A8F", face="#ECF8F8",
-         lines=["download_wapor.py: WaPOR v3 AETI",
+         lines=["WaPOR v3 AETI + WorldCover masks",
                 "Aggregate raw ETact_24 to ~250 m",
-                "Bias, MAE, RMSE, r, R\u00b2",
-                "Scatter/difference figures + CSV"]),
+                "Bias, RMSE, r, R\u00b2 by land cover",
+                "ETa = kc x ETref diagnostics (07)"]),
 ]
 
 

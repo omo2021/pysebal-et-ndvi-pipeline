@@ -52,6 +52,8 @@ def main():
     ap.add_argument("--product", default="L1-AETI-D")
     ap.add_argument("--pad-deg", type=float, default=0.05)
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--key", default="wapor",
+                    help="config key with the output path: wapor (AETI) or wapor_ret (RET)")
     args = ap.parse_args()
 
     with open(args.config, encoding="utf-8") as f:
@@ -60,7 +62,7 @@ def main():
     failures = 0
     for sc in scenes:
         d = date.fromisoformat(sc["date"])
-        out_path = ROOT / sc["wapor"]
+        out_path = ROOT / sc[args.key]
         print(f"\n[{sc['label']}]")
         if out_path.exists() and not args.force:
             print(f"  already exists, skipped (use --force): {out_path}")
