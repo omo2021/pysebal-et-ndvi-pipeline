@@ -1,154 +1,138 @@
-import os
-import sys
+"""Generate docs/figures/pipeline_workflow.png.
+
+Draws the six pipeline stages as a snake-layout flow chart (left-to-right on
+the first row, right-to-left on the second) with straight, orthogonal arrows.
+
+Usage:  python scripts/make_workflow_diagram.py
+"""
+from __future__ import annotations
+
 from pathlib import Path
 
-ENV_BIN = Path(sys.prefix) / "Library" / "bin"
-if os.name == "nt" and ENV_BIN.exists():
-    os.environ["PATH"] = f"{ENV_BIN};{os.environ.get('PATH', '')}"
-    if hasattr(os, "add_dll_directory"):
-        os.add_dll_directory(str(ENV_BIN))
+import matplotlib
 
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "docs" / "figures" / "pipeline_workflow.png"
+
+# Canvas and box geometry (1 data unit = 1 inch)
+FIG_W, FIG_H = 13.0, 8.8
+BOX_W, BOX_H = 3.5, 2.8
+COL_X = [0.45, 4.85, 9.25]
+ROW_Y = [4.5, 1.0]  # row 0 (top), row 1 (bottom)
+
+INK = "#1F2933"
+BODY = "#2B2F36"
+ARROW = "#4A4F57"
+
+STEPS = [
+    dict(num="1", title="Input datasets", col=0, row=0,
+         edge="#2F5D8C", face="#F3F6FB",
+         lines=["Landsat 8 L1TP (path/row 168034)",
+                "SRTM DEM (30 m)",
+                "GLDAS Noah meteorology",
+                "SoilGrids / hydraulic layers"]),
+    dict(num="2", title="Check & align (01, 02)", col=1, row=0,
+         edge="#2E7D5B", face="#EEF7F2",
+         lines=["Band/QA check and NDVI",
+                "Warp & resample to 30 m grid",
+                "Verify CRS, grid and extent"]),
+    dict(num="3", title="PySEBAL run (03)", col=2, row=0,
+         edge="#B07A12", face="#FFF8EA",
+         lines=["Build pysebal_run.xlsx from config",
+                "Run scene-aware PySEBAL",
+                "ETact_24, NDVI, kc, Biomass"]),
+    dict(num="4", title="Post-processing (04)", col=2, row=1,
+         edge="#6B4C9A", face="#F5F0FA",
+         lines=["Strict spatial-match check",
+                "Pre/post NoData and gap-fill",
+                "Available-scene composites",
+                "postprocessing_summary.csv"]),
+    dict(num="5", title="Maps & summary (05)", col=1, row=1,
+         edge="#2A6496", face="#EDF4FB",
+         lines=["300 DPI comparison figures",
+                "Grid, scale bar, North arrow",
+                "ET, NDVI, kc and biomass maps"]),
+    dict(num="6", title="WaPOR comparison (06)", col=0, row=1,
+         edge="#1B8A8F", face="#ECF8F8",
+         lines=["download_wapor.py: WaPOR v3 AETI",
+                "Aggregate raw ETact_24 to ~250 m",
+                "Bias, MAE, RMSE, r, R\u00b2",
+                "Scatter/difference figures + CSV"]),
+]
 
 
-def draw_box(ax, x, y, w, h, title, body, fc="#eef4fb", ec="#1f4e78"):
-    box = FancyBboxPatch(
-        (x, y),
-        w,
-        h,
-        boxstyle="round,pad=0.02,rounding_size=0.02",
-        facecolor=fc,
-        edgecolor=ec,
-        linewidth=1.8,
-    )
-    ax.add_patch(box)
-    ax.text(
-        x + w / 2,
-        y + h * 0.72,
-        title,
-        ha="center",
-        va="center",
-        fontsize=10.5,
-        fontweight="bold",
-        color="#111111",
-    )
-    ax.text(
-        x + w / 2,
-        y + h * 0.33,
-        body,
-        ha="center",
-        va="center",
-        fontsize=8.8,
-        color="#222222",
-    )
+def box_origin(step):
+    return COL_X[step["col"]], ROW_Y[step["row"]]
+
+
+def draw_box(ax, step):
+    x, y = box_origin(step)
+    top = y + BOX_H
+    ax.add_patch(FancyBboxPatch(
+        (x, y), BOX_W, BOX_H,
+        boxstyle="round,pad=0,rounding_size=0.18",
+        fc=step["face"], ec=step["edge"], lw=2.2))
+    ax.add_patch(Circle((x + 0.5, top - 0.52), 0.26, fc=step["edge"], ec="none"))
+    ax.text(x + 0.5, top - 0.52, step["num"], color="white", ha="center",
+            va="center", fontsize=12, fontweight="bold")
+    ax.text(x + 0.95, top - 0.52, step["title"], ha="left", va="center",
+            fontsize=12.5, fontweight="bold", color=INK)
+    ax.plot([x + 0.3, x + BOX_W - 0.3], [top - 0.98] * 2,
+            color=step["edge"], lw=1.0, alpha=0.5)
+    for i, line in enumerate(step["lines"]):
+        ax.text(x + 0.32, top - 1.38 - i * 0.4, "\u2022  " + line,
+                ha="left", va="center", fontsize=10, color=BODY)
+
+
+def draw_arrow(ax, p0, p1):
+    ax.add_patch(FancyArrowPatch(
+        p0, p1, arrowstyle="-|>", mutation_scale=20, lw=2.2,
+        color=ARROW, shrinkA=0, shrinkB=0))
 
 
 def main():
-    out_path = Path("docs/figures/pipeline_workflow.png")
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-
-    fig, ax = plt.subplots(figsize=(14.5, 6.2), dpi=300)
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
+    fig = plt.figure(figsize=(FIG_W, FIG_H), facecolor="white")
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, FIG_W)
+    ax.set_ylim(0, FIG_H)
     ax.axis("off")
 
-    ax.text(
-        0.5,
-        0.95,
-        "PySEBAL ET, NDVI, kc & Biomass Pipeline Workflow",
-        ha="center",
-        va="center",
-        fontsize=14,
-        fontweight="bold",
-    )
-    ax.text(
-        0.5,
-        0.895,
-        "Study Area: Miandoab Irrigation Scheme, Lake Urmia Basin | Grid: WGS 84 / UTM Zone 38N (30 m)",
-        ha="center",
-        va="center",
-        fontsize=10,
-        color="#333333",
-    )
+    ax.text(FIG_W / 2, 8.4, "PySEBAL ET, NDVI, kc & Biomass Pipeline",
+            ha="center", va="center", fontsize=18, fontweight="bold", color=INK)
+    ax.text(FIG_W / 2, 7.95,
+            "Miandoab Irrigation Scheme, Lake Urmia Basin   |   "
+            "WGS 84 / UTM zone 38N, 30 m",
+            ha="center", va="center", fontsize=11, color="#59616b")
 
-    draw_box(
-        ax,
-        0.04,
-        0.54,
-        0.25,
-        0.26,
-        "1. Input Datasets",
-        "Landsat 8 L1TP (168034)\nSRTM DEM (30 m)\nGLDAS Noah Meteo\nSoilGrids / Hydraulic Layers",
-        fc="#f3f7fc",
-        ec="#2b5c8f",
-    )
-    draw_box(
-        ax,
-        0.375,
-        0.54,
-        0.25,
-        0.26,
-        "2. Check & Align (01 & 02)",
-        "Band/QA & NDVI check\nWarp & resample to 30 m\nVerify CRS, grid & extent",
-        fc="#edf7f2",
-        ec="#236b4e",
-    )
-    draw_box(
-        ax,
-        0.71,
-        0.54,
-        0.25,
-        0.26,
-        "3. PySEBAL Run (03)",
-        "Build pysebal_run.xlsx\nRun scene-aware PySEBAL\nETact_24, NDVI, kc, Biomass",
-        fc="#fff8eb",
-        ec="#9a6700",
-    )
-    draw_box(
-        ax,
-        0.20,
-        0.14,
-        0.27,
-        0.25,
-        "4. Post-Processing (04)",
-        "Strict spatial match check\nPre/post NoData & gap mask\nAvailable-scene composites",
-        fc="#f4effa",
-        ec="#5b3a82",
-    )
-    draw_box(
-        ax,
-        0.54,
-        0.14,
-        0.28,
-        0.25,
-        "5. Maps & Summary (05)",
-        "300 DPI comparison PNGs\nGrid, scale bar & North arrow\npostprocessing_summary.csv",
-        fc="#eef4fb",
-        ec="#1f4e78",
-    )
+    for step in STEPS:
+        draw_box(ax, step)
 
-    arrows = [
-        ((0.29, 0.67), (0.375, 0.67)),
-        ((0.625, 0.67), (0.71, 0.67)),
-        ((0.835, 0.54), (0.335, 0.39)),
-        ((0.47, 0.265), (0.54, 0.265)),
-    ]
-    for start, end in arrows:
-        ax.add_patch(
-            FancyArrowPatch(
-                start,
-                end,
-                arrowstyle="-|>,head_length=8,head_width=4.5",
-                color="#333333",
-                linewidth=1.6,
-                connectionstyle="arc3,rad=0.0",
-            )
-        )
+    y_mid_top = ROW_Y[0] + BOX_H / 2
+    y_mid_bot = ROW_Y[1] + BOX_H / 2
+    gap = 0.08
+    # Row 1: left -> right
+    draw_arrow(ax, (COL_X[0] + BOX_W + gap, y_mid_top), (COL_X[1] - gap, y_mid_top))
+    draw_arrow(ax, (COL_X[1] + BOX_W + gap, y_mid_top), (COL_X[2] - gap, y_mid_top))
+    # Down from step 3 to step 4
+    x_down = COL_X[2] + BOX_W / 2
+    draw_arrow(ax, (x_down, ROW_Y[0] - gap), (x_down, ROW_Y[1] + BOX_H + gap))
+    # Row 2: right -> left
+    draw_arrow(ax, (COL_X[2] - gap, y_mid_bot), (COL_X[1] + BOX_W + gap, y_mid_bot))
+    draw_arrow(ax, (COL_X[1] - gap, y_mid_bot), (COL_X[0] + BOX_W + gap, y_mid_bot))
 
-    fig.savefig(out_path, dpi=300, bbox_inches="tight")
+    ax.text(FIG_W / 2, 0.45,
+            "Parameters are set in config/config.yaml.  "
+            "WaPOR rasters are downloaded to data/external/ (ignored by Git).",
+            ha="center", va="center", fontsize=9.5, color="#59616b", style="italic")
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(OUT, dpi=300, facecolor="white")
     plt.close(fig)
-    print(f"Saved workflow diagram: {out_path}")
+    print(f"Saved {OUT}")
 
 
 if __name__ == "__main__":
