@@ -56,3 +56,20 @@ meteo:
   Transm_inst_cloud_free: 0.75
   "Obstacle Height": 0.4
 
+validation:
+  wapor:
+    min_valid_fraction: 0.8
+    cropland_mask: null
+    cropland_min_fraction: 0.5
+    scenes:
+      - label: "2019-05-24"
+        date: "2019-05-24"
+        sebal_et: "data/outputs/scene_20190524/Output_evapotranspiration/L8_ETact_24_30m_2019_05_24_144.tif"
+        wapor: "data/external/wapor/WAPOR_L1_AETI_2019_05_D3.tif"
+        wapor_unit: "mm/day"
+      - label: "2019-07-27"
+        date: "2019-07-27"
+        sebal_et: "data/outputs/scene_20190727/Output_evapotranspiration/L8_ETact_24_30m_2019_07_27_208.tif"
+        wapor: "data/external/wapor/WAPOR_L1_AETI_2019_07_D3.tif"
+        wapor_unit: "mm/day"
+

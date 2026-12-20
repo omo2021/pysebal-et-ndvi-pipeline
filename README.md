@@ -6,19 +6,24 @@ A reproducible Python workflow for computing **Actual Evapotranspiration (`ETact
 - **Scientifically grounded composites:** Summarizes available scenes (`2019-05-24` / DOY 144 and `2019-07-27` / DOY 208) and multi-scene means without multiplying sparse dates by 365.
 - **Spatial & `NoData` auditing:** Enforces strict grid metadata matching and tracks pre/post `NoData` percentages and filled-pixel counts (`*_filled_pixels_count.tif`).
 - **300 DPI diagnostic maps:** Generates comparison figures with coordinate grids, scale bars, North arrows, study area/source subtitles, and interpretation notes.
+- **Cross-comparison with WaPOR v3:** Compares PySEBAL `ETact_24` with the FAO WaPOR v3 L1 AETI product on the WaPOR grid (Section 6).
 
 ![Actual ET Comparison (2019)](docs/figures/etact_24_may_vs_jul_2019.png)
 
 ## 1. Project Overview & Study Area
+
 The pipeline supports agricultural water and vegetation monitoring across the **Miandoab Irrigation Scheme** in the **Lake Urmia Basin**, covered by Landsat 8 path/row `168034` (`WGS 84 / UTM zone 38N`, 30 m). In the Lake Urmia Basin, irrigation demand, crop growth stages, and surface water availability strongly shape seasonal evapotranspiration and vegetation dynamics. Comparing available scenes from late spring (`2019-05-24`, DOY 144) and mid-summer (`2019-07-27`, DOY 208) highlights shifts between active early-season/irrigated growth and summer crop or moisture variation.
 
 ## 2. Installation & Reproducibility
+
 1. Create and activate an isolated Conda environment (`pysebal_env`) on Windows and install geospatial packages via `conda-forge`:
    - `conda create -n pysebal_env python=3.10 -c conda-forge -y`
    - `conda activate pysebal_env`
    - `conda install -c conda-forge gdal rasterio numpy pyproj openpyxl pyyaml matplotlib -y`
-2. Install remaining Python packages from `requirements.txt` if needed (`pip install -r requirements.txt`).
-3. Configure external PySEBAL and input directories using `config/config.yaml` or environment variables (`PYSEBAL_DIR`, `PYSEBAL_INPUT_DIR`) rather than machine-specific paths (`C:/Users/PC/...`). On Windows, ensure `<env>\Library\bin` precedes external GIS tools (such as QGIS) on `PATH` and DLL search paths.
+2. Install the remaining packages, including those used for the WaPOR comparison:
+   - `conda install -c conda-forge scipy pandas requests --freeze-installed -y`
+   - `pip install wapordl --no-deps` (installed without dependencies so pip does not replace the conda GDAL stack)
+3. Configure external PySEBAL and input directories using `config/config.yaml` or environment variables (`PYSEBAL_DIR`, `PYSEBAL_INPUT_DIR`) rather than machine-specific paths (`C:/Users/PC/...`). On Windows, ensure `<env>\Library\bin` precedes external GIS tools (such as QGIS) on `PATH` and DLL search paths. The WaPOR scripts (`scripts/download_wapor.py` and `src/06_validate_wapor.py`) additionally remove QGIS/OSGeo4W entries from `PATH` at start-up, because older QGIS GDAL/GEOS DLLs can cause `DLL load failed` errors when importing `rasterio`.
 4. Generate the workflow diagram and run the unit tests:
    - `python scripts/make_workflow_diagram.py`
    - `python -m unittest discover -s tests -v`
@@ -31,20 +36,25 @@ The pipeline supports agricultural water and vegetation monitoring across the **
 | **SRTM Digital Elevation Model (`srtm_30m.tif`)** | Elevation, slope/aspect, and terrain radiation/lapse-rate adjustments | ~30 m resolution, aligned to `WGS 84 / UTM zone 38N` | NASA SRTM / USGS EarthExplorer |
 | **GLDAS Noah Land Surface Model** | Instantaneous and 24-hour air temperature (`Tair`), relative humidity (`Rh`), wind speed (`Wind`), and incoming shortwave radiation (`SWdown`) | 3-hourly / daily meteorological inputs interpolated per scene and warped to 30 m UTM Zone 38N | NASA GES DISC (`GLDAS_NOAH025_3H`) |
 | **Soil Moisture & Hydraulic Rasters** | Saturated (`wcsat`), residual (`wcres`), field capacity (`wcpf2`), and wilting point (`wcpf4.2`) layers for root-zone and biomass modules | Gap-filled and aligned to the reference grid for PySEBAL soil/biomass modules | SoilGrids / derived soil hydraulic rasters |
+| **WaPOR v3 L1 AETI (dekadal)** | Independent benchmark for the `ETact_24` cross-comparison (Section 6) | ~250 m, mean daily AETI (`mm/day`) per dekad; dekad 3 of May and July 2019 | FAO WaPOR v3 (downloaded with `wapordl`) |
 
 ## 4. Pipeline Workflow & Repository Structure
+
 ![PySEBAL Pipeline Workflow](docs/figures/pipeline_workflow.png)
 
-- `config/config.yaml` — Study area name (`Miandoab Irrigation Scheme, Lake Urmia Basin`), paths, and plotting settings.
+- `config/config.yaml` — Study area name (`Miandoab Irrigation Scheme, Lake Urmia Basin`), paths, plotting settings, and WaPOR comparison settings.
 - `src/01_check_ndvi.py` — Reads Red and NIR rasters to verify geospatial properties, apply optional QA masking, compute `NDVI`, and audit output extremes.
 - `src/02_align_inputs.py` — Warps and resamples coarse GLDAS meteorological and soil moisture/hydraulic rasters into `data/processed/aligned/` on the target projected grid (`WGS 84 / UTM zone 38N`).
 - `src/03_prepare_pysebal_run.py` — Generates `data/processed/pysebal_run.xlsx` from `config/config.yaml` and runs PySEBAL (`python src\03_prepare_pysebal_run.py --run`) to produce scene outputs under `data/outputs/` (ignored by Git).
 - `src/04_postprocess_et_ndvi.py` — Checks spatial alignment (`width`, `height`, `GeoTransform`, and projection), reports pre/post `NoData` percentages and filled pixel counts (`*_filled_pixels_count.tif`), applies temporal interpolation (where at least two valid observations exist) and spatial neighborhood gap-filling, and exports available-scene composites and `data/outputs/postprocessed/postprocessing_summary.csv`.
 - `src/05_plot_comparison.py` — Generates 300 DPI comparison figures in `docs/figures/` with coordinate grids, scale bars, North arrows, study area/source subtitles, and interpretation notes.
+- `scripts/download_wapor.py` — Downloads the WaPOR v3 L1 AETI dekad covering each scene date (via `wapordl`), clipped to the PySEBAL extent, into `data/external/wapor/` (ignored by Git).
+- `src/06_validate_wapor.py` — Averages PySEBAL `ETact_24` onto the WaPOR grid and computes bias, MAE, RMSE, r and R², with comparison figures and `data/outputs/validation/wapor_metrics.csv`.
 - `scripts/make_workflow_diagram.py` — Generates `docs/figures/pipeline_workflow.png`.
 - `tests/test_pipeline_checks.py` — Unit tests covering spatial metadata checks, spatial/temporal gap-filling, and NDVI calculation.
 
 ## 5. Results & Comparison Figures
+
 Current outputs are derived from the available 2019 scenes (`2019-05-24` and `2019-07-27`). In the latest post-processing run, `raw_nan` was `0.91%` for `ETact_24`, `kc`, and `Biomass_production` (reduced to `0.00%` `post_nan` after spatial gap-filling of `158,948` pixels) and `0.00%` for `NDVI`.
 
 | Variable | Period / Composite | Min | Mean | Max |
@@ -66,12 +76,37 @@ Current outputs are derived from the available 2019 scenes (`2019-05-24` and `20
 ![Crop Coefficient kc Comparison (2019)](docs/figures/kc_may_vs_jul_2019.png)
 ![Daily Biomass Production Comparison (2019)](docs/figures/biomass_production_may_vs_jul_2019.png)
 
-## 6. Limitations & Next Steps
+## 6. Cross-Comparison with WaPOR v3
+
+PySEBAL `ETact_24` (30 m) was averaged onto the WaPOR v3 L1 AETI grid (~250 m) and compared cell by cell with the dekadal product covering each scene date (dekad 3 of May and July 2019). Only WaPOR cells with at least 80 % valid PySEBAL pixels were used. No land-cover mask has been applied yet.
+
+| Scene | N cells | WaPOR mean | PySEBAL mean | Bias | MAE | RMSE | r | R² |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2019-05-24 | 61,115 | 2.67 | 2.43 | −0.24 (−9.0 %) | 1.32 | 1.73 | 0.49 | 0.24 |
+| 2019-07-27 | 60,782 | 2.17 | 2.03 | −0.14 (−6.5 %) | 1.02 | 1.31 | 0.80 | 0.65 |
+
+Units are mm/day. Bias = PySEBAL − WaPOR.
+
+![PySEBAL vs WaPOR, 24 May 2019](docs/figures/validation_wapor_2019-05-24.png)
+![PySEBAL vs WaPOR, 27 Jul 2019](docs/figures/validation_wapor_2019-07-27.png)
+
+**Reproduce:**
+
+```bash
+python scripts/download_wapor.py
+python src/06_validate_wapor.py
+```
+
+**Interpretation and caveats:** Mean agreement is within about 10 %, and pixel-level agreement is moderate in May and stronger in July. WaPOR is itself a modelled product (ETLook), not ground truth. A dekadal average is compared with a single-day snapshot, only two scenes are available, and neighbouring cells are spatially autocorrelated, so these statistics are indicative.
+
+## 7. Limitations & Next Steps
+
 - **Sparse temporal coverage:** Only two dates (`2019-05-24` and `2019-07-27`) are currently processed; `MAM` and `JJA` entries reflect available scenes rather than full-season totals, and multi-day/annual water accumulation requires denser time series and formal temporal integration.
 - **Gap-filling & boundary pixels:** Neighborhood gap-filling smooths local gaps and can affect field edges or non-cropland/water pixels; slightly negative `Biomass_production` values (around `-1.07 kg/ha/day`) and high `ETact_24` / `kc` extremes should be masked against agricultural/valid-pixel masks before agronomic interpretation.
-- **Planned validation:** Add more Landsat scenes across the growing season, compare outputs against independent products such as FAO WaPOR, and expand automated unit tests in `tests/test_pipeline_checks.py`.
+- **Validation scope:** A first cross-comparison against WaPOR v3 is included (Section 6), but it covers only two scenes, uses no land-cover mask, and WaPOR is itself modelled. Next steps are a cropland mask, more scenes across the growing season, and comparison with ground-based observations if available.
 
-## 7. Author & Citation
+## 8. Author & Citation
+
 - **Author:** Omar Mohamed ([@omo2021](https://github.com/omo2021))
 - **License:** MIT (see [`LICENSE`](LICENSE))
 
@@ -83,3 +118,4 @@ Current outputs are derived from the available 2019 scenes (`2019-05-24` and `20
   version = {1.0.0},
   url     = {https://github.com/omo2021/pysebal-et-ndvi-pipeline}
 }
+```

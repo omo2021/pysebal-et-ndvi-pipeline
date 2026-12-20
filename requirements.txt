@@ -3,6 +3,9 @@ pyproj
 openpyxl
 pyyaml
 matplotlib
+scipy
+pandas
+requests
 # Geospatial stack (install via conda-forge in Windows Anaconda environments):
 # gdal==3.8.5
 # rasterio==1.3.10
